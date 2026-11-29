@@ -453,13 +453,13 @@ function rReview(){
  h+=hd('Decisions and changes');
  h+=`<div class="card"><b>${cid?'Edit change':'Decision or change'}</b>
  <label>Task</label><select id="c-task"><option value="">General (all tasks)</option>${S.tasks.map(t=>`<option ${t.n===cf.task?'selected':''}>${esc(t.n)}</option>`).join('')}</select>
- <label>File changed</label><select id="c-file">${[['','Task text'],['AGENTS.md','AGENTS.md'],['Skill','Skill (metrik-scout)']].map(([v,l])=>`<option value="${v}" ${v===(cf.f||'')?'selected':''}>${l}</option>`).join('')}</select>
+ <label>File changed</label><select id="c-file">${[['','Task text'],['AGENTS.md','AGENTS.md'],['USER.md','USER.md'],['SOUL.md','SOUL.md'],['Skill','Skill (metrik-scout)']].map(([v,l])=>`<option value="${v}" ${v===(cf.f||'')?'selected':''}>${l}</option>`).join('')}</select>
  <label>What I'm changing</label><input id="c-text" value="${esc(cf.text)}" placeholder="e.g. NFL daily: results from Sky only">
  <label>When</label><input type="datetime-local" id="c-when" value="${localVal(cf.ts||Date.now())}">
  <button class="primary" data-a="csave">${cid?'Save change':'Log it'}</button>${cid?'<button class="x" data-a="ccancel">Cancel</button>':''}</div>`;
  const cs=[...S.changes].filter(c=>cfl==='all'||(c.f||'')===cfl).sort((a,b)=>b.ts-a.ts);
  if(S.changes.length){
-  const fb=[['all','All'],['','Task text'],['AGENTS.md','AGENTS.md'],['Skill','Skill']].map(([v,l])=>`<button class="${cfl===v?'on':''}" data-a="cfil:${v}">${l}</button>`).join('');
+  const fb=[['all','All'],['','Task text'],['AGENTS.md','AGENTS.md'],['USER.md','USER.md'],['SOUL.md','SOUL.md'],['Skill','Skill']].map(([v,l])=>`<button class="${cfl===v?'on':''}" data-a="cfil:${v}">${l}</button>`).join('');
   h+=`<details id="cdet" ${cOpen||cid?'open':''}><summary>Logged changes (${cs.length})</summary><div class="seg" style="margin:8px 0">${fb}</div>`;
   cs.slice(0,cl).forEach(c=>{
    h+=`<div class="card"><div class="row"><b>${esc((c.f?c.f+' · ':'')+(c.task||'General'))}</b><span class="mut">${fmt(c.ts)}</span></div><p style="margin:8px 0 0">${esc(c.text)}</p><p class="mut" style="margin:8px 0 0">${esc(baSummary(c))}</p><button class="x" data-a="cedit:${c.id}">Edit</button><button class="x" data-a="cdel:${c.id}">Delete</button></div>`;
