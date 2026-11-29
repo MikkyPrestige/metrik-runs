@@ -264,7 +264,7 @@ function classify(text){
 }
 
 /* ---------- state ---------- */
-let view='log',win=14,tm=null,hp=0,hf='',ff=null,eid=null,ed=null,rw=30,mid=null,cid=null,cf={task:'',text:'',ts:null},rs='all',ml=15,cOpen=false,cl=5,pf=null,pid=null,le=null,lf={link:'',note:''};const PER=10;
+let view='log',win=14,tm=null,hp=0,hf='',ff=null,eid=null,ed=null,rw=30,mid=null,cid=null,cf={task:'',text:'',ts:null,f:''},cfl='all',rs='all',ml=15,cOpen=false,cl=5,pf=null,pid=null,le=null,lf={link:'',note:''};const PER=10;
 let draft=newDraft();
 function newDraft(){return{ts:Date.now(),task:'',outcome:'drafted',pushes:0,result:'pending',wrongSkip:false,memFail:false,note:'',link:'',text:'',guess:null,why:''}}
 function applyGuess(){
@@ -453,14 +453,16 @@ function rReview(){
  h+=hd('Decisions and changes');
  h+=`<div class="card"><b>${cid?'Edit change':'Decision or change'}</b>
  <label>Task</label><select id="c-task"><option value="">General (all tasks)</option>${S.tasks.map(t=>`<option ${t.n===cf.task?'selected':''}>${esc(t.n)}</option>`).join('')}</select>
+ <label>File changed</label><select id="c-file">${[['','Task text'],['AGENTS.md','AGENTS.md'],['Skill','Skill (metrik-scout)']].map(([v,l])=>`<option value="${v}" ${v===(cf.f||'')?'selected':''}>${l}</option>`).join('')}</select>
  <label>What I'm changing</label><input id="c-text" value="${esc(cf.text)}" placeholder="e.g. NFL daily: results from Sky only">
  <label>When</label><input type="datetime-local" id="c-when" value="${localVal(cf.ts||Date.now())}">
  <button class="primary" data-a="csave">${cid?'Save change':'Log it'}</button>${cid?'<button class="x" data-a="ccancel">Cancel</button>':''}</div>`;
- const cs=[...S.changes].sort((a,b)=>b.ts-a.ts);
- if(cs.length){
-  h+=`<details id="cdet" ${cOpen||cid?'open':''}><summary>Logged changes (${cs.length})</summary>`;
+ const cs=[...S.changes].filter(c=>cfl==='all'||(c.f||'')===cfl).sort((a,b)=>b.ts-a.ts);
+ if(S.changes.length){
+  const fb=[['all','All'],['','Task text'],['AGENTS.md','AGENTS.md'],['Skill','Skill']].map(([v,l])=>`<button class="${cfl===v?'on':''}" data-a="cfil:${v}">${l}</button>`).join('');
+  h+=`<details id="cdet" ${cOpen||cid?'open':''}><summary>Logged changes (${cs.length})</summary><div class="seg" style="margin:8px 0">${fb}</div>`;
   cs.slice(0,cl).forEach(c=>{
-   h+=`<div class="card"><div class="row"><b>${esc(c.task||'General')}</b><span class="mut">${fmt(c.ts)}</span></div><p style="margin:8px 0 0">${esc(c.text)}</p><p class="mut" style="margin:8px 0 0">${esc(baSummary(c))}</p><button class="x" data-a="cedit:${c.id}">Edit</button><button class="x" data-a="cdel:${c.id}">Delete</button></div>`;
+   h+=`<div class="card"><div class="row"><b>${esc((c.f?c.f+' · ':'')+(c.task||'General'))}</b><span class="mut">${fmt(c.ts)}</span></div><p style="margin:8px 0 0">${esc(c.text)}</p><p class="mut" style="margin:8px 0 0">${esc(baSummary(c))}</p><button class="x" data-a="cedit:${c.id}">Edit</button><button class="x" data-a="cdel:${c.id}">Delete</button></div>`;
   });
   if(cs.length>cl)h+=`<p class="mut">Showing the latest ${cl} of ${cs.length}.</p><button class="btn" data-a="cmore">Show 10 more</button>`;
   h+=`</details>`;
@@ -591,12 +593,13 @@ document.addEventListener('click',e=>{
  else if(a==='csave'){
   if(!(cf.text||'').trim()){toast('Write what you are changing');return}
   const ts=cf.ts||Date.now();
-  if(cid){const c=S.changes.find(c=>c.id===cid);if(c){c.task=cf.task;c.text=cf.text.trim();c.ts=ts;c.u=Date.now()}}
-  else S.changes.push({id:uid(),ts,task:cf.task,text:cf.text.trim(),u:Date.now()});
-  cid=null;cf={task:'',text:'',ts:null};cOpen=true;save();toast('Saved');rReview();
+  if(cid){const c=S.changes.find(c=>c.id===cid);if(c){c.task=cf.task;c.f=cf.f||'';c.text=cf.text.trim();c.ts=ts;c.u=Date.now()}}
+  else S.changes.push({id:uid(),ts,task:cf.task,f:cf.f||'',text:cf.text.trim(),u:Date.now()});
+  cid=null;cf={task:'',text:'',ts:null,f:''};cOpen=true;save();toast('Saved');rReview();
  }
- else if(a==='ccancel'){cid=null;cf={task:'',text:'',ts:null};rReview()}
- else if(a==='cedit'){const c=S.changes.find(c=>c.id===x);if(c){cid=x;cf={task:c.task||'',text:c.text,ts:c.ts};rReview();window.scrollTo(0,0)}}
+ else if(a==='ccancel'){cid=null;cf={task:'',text:'',ts:null,f:''};rReview()}
+ else if(a==='cfil'){cfl=x;cl=5;cOpen=true;rReview()}
+ else if(a==='cedit'){const c=S.changes.find(c=>c.id===x);if(c){cid=x;cf={task:c.task||'',text:c.text,ts:c.ts,f:c.f||''};rReview();window.scrollTo(0,0)}}
  else if(a==='cdel'){if(confirm('Delete this entry?')){S.deleted[x]=Date.now();S.changes=S.changes.filter(c=>c.id!==x);save();rReview()}}
  else if(a==='edit'){const r=S.runs.find(r=>r.id===x);if(r){ed={...r};eid=x;rHistory()}}
  else if(a==='ecancel'){eid=null;ed=null;rHistory()}
@@ -670,6 +673,7 @@ document.addEventListener('change',e=>{
  if(id==='hf'){hf=e.target.value;hp=0;rHistory()}
  else if(id==='e-task'&&ed)ed.task=e.target.value;
  else if(id==='c-task')cf.task=e.target.value;
+ else if(id==='c-file')cf.f=e.target.value;
  else if(id==='p-task'&&pf)pf.task=e.target.value;
  else if(id==='p-when'&&pf){const t=new Date(e.target.value).getTime();if(!isNaN(t)){pf.ts=t;rReview()}}
  else if(id==='c-when'){const t=new Date(e.target.value).getTime();if(!isNaN(t))cf.ts=t}
