@@ -356,6 +356,16 @@ const ML={likes:'Likes',comments:'Comments',reposts:'Reposts',views:'Views',tipp
 const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)&&n>0?n:0};
 const f1=n=>String(Math.round(n*10)/10),f2=n=>String(Math.round(n*100)/100);
 const ageD=r=>Math.floor((Date.now()-r.ts)/DAY);
+const REPLY_RX=/^(reply to my notifications|join conversations?)$/i;
+const kindOf=n=>{const t=S.tasks.find(t=>t.n===n);return(t&&t.k)||(REPLY_RX.test(n)?'reply':'post')};
+const isRep=n=>kindOf(n)==='reply';
+const ML_R={likes:'Likes',comments:'Comments received',views:'Views (low signal)'};
+const mkFor=n=>isRep(n)?['likes','comments','views']:MK;
+const lbl=(n,k)=>isRep(n)?(ML_R[k]||ML[k]):ML[k];
+function mChips(task,m){
+ if(!isRep(task))return `<div class="chips"><span class="chip">${m.likes} likes</span><span class="chip">${m.comments} comments</span><span class="chip">${m.reposts} reposts</span><span class="chip">${m.views} views</span><span class="chip ${m.tippers?'ok':''}">${m.tippers} tipper${m.tippers===1?'':'s'} · ${f2(m.lyx)} LYX</span></div>`;
+ return `<div class="chips"><span class="chip">${m.likes} likes</span><span class="chip">${m.comments} comments received</span><span class="chip">${m.views} views</span>${m.reposts?`<span class="chip">${m.reposts} reposts</span>`:''}${(m.tippers||m.lyx)?`<span class="chip ok">${m.tippers} tipper${m.tippers===1?'':'s'} · ${f2(m.lyx)} LYX</span>`:''}</div>`;
+}
 const postRuns=()=>S.runs.filter(r=>r.outcome==='drafted'&&(r.result==='approved'||r.result==='edited'));
 const hd=t=>`<h2 style="font-size:14px;color:var(--mut);margin:20px 0 8px;font-weight:600">${t}</h2>`;
 function normLink(v){return String(v||'').trim().replace(/^https?:\/\//i,'').replace(/^www\./i,'').replace(/\/$/,'')}
@@ -370,9 +380,9 @@ function mCard(r){
  const tools=r.manual?`<button class="x" data-a="pedit:${r.id}">Edit</button><button class="x" data-a="pdel:${r.id}">Delete</button>`:`<button class="x" data-a="ledit:${r.id}">Edit</button>`;
  if(!r.m&&age<7){const d=7-age;return `<div class="card">${head}<p class="mut" style="margin:8px 0 0">Measured at 7 days. Due in ${d} day${d===1?'':'s'}.</p>${tools}</div>`}
  if(r.m&&r.id!==mid){const m=r.m;
-  return `<div class="card">${head}<div class="chips"><span class="chip">${m.likes} likes</span><span class="chip">${m.comments} comments</span><span class="chip">${m.reposts} reposts</span><span class="chip">${m.views} views</span><span class="chip ${m.tippers?'ok':''}">${m.tippers} tipper${m.tippers===1?'':'s'} · ${f2(m.lyx)} LYX</span></div><button class="x" data-a="mopen:${r.id}">Update numbers</button><button class="x" data-a="mclear:${r.id}">Clear numbers</button>${tools}</div>`}
+  return `<div class="card">${head}${mChips(r.task,m)}<button class="x" data-a="mopen:${r.id}">Update numbers</button><button class="x" data-a="mclear:${r.id}">Clear numbers</button>${tools}</div>`}
  const m=r.m||{};
- return `<div class="card">${head}<div class="mgrid">${MK.map(k=>`<div><label>${ML[k]}</label><input type="number" inputmode="${k==='lyx'?'decimal':'numeric'}" min="0" step="${k==='lyx'?'any':'1'}" data-rid="${r.id}" data-k="${k}" value="${m[k]||''}" placeholder="0"></div>`).join('')}</div><button class="primary" data-a="msave:${r.id}">Save numbers</button>${r.m?'<button class="x" data-a="mcancel">Cancel</button>':''}${tools}</div>`;
+ return `<div class="card">${head}<div class="mgrid">${mkFor(r.task).map(k=>`<div><label>${lbl(r.task,k)}</label><input type="number" inputmode="${k==='lyx'?'decimal':'numeric'}" min="0" step="${k==='lyx'?'any':'1'}" data-rid="${r.id}" data-k="${k}" value="${m[k]||''}" placeholder="0"></div>`).join('')}</div><button class="primary" data-a="msave:${r.id}">Save numbers</button>${r.m?'<button class="x" data-a="mcancel">Cancel</button>':''}${tools}</div>`;
 }
 function newPf(k){return{task:k?k.task:'',ts:k?k.ts:Date.now(),link:'',note:'',old:k?k.old:false,m:{}}}
 function pForm(){
@@ -381,7 +391,7 @@ function pForm(){
  const oldSeg=`<div class="seg"><button class="${!e.old?'on ok':''}" data-a="pold:0">Current</button><button class="${e.old?'on':''}" data-a="pold:1">Old setup</button></div>`;
  const nums=young
   ?`<p class="mut" style="margin:12px 0 0">Posted ${Math.max(age,0)} day${age===1?'':'s'} ago. It is measured at 7 days, so it waits in "Not 7 days old yet".</p>`
-  :`<label>Numbers</label><div class="mgrid">${MK.map(k=>`<div><label>${ML[k]}</label><input type="number" inputmode="${k==='lyx'?'decimal':'numeric'}" min="0" step="${k==='lyx'?'any':'1'}" data-pk="${k}" value="${esc(e.m[k]||'')}" placeholder="0"></div>`).join('')}</div><p class="mut" style="margin:8px 0 0">Fill any one field and the rest count as 0. Leave all blank to measure it later.</p>`;
+  :`<label>Numbers</label><div class="mgrid">${mkFor(e.task).map(k=>`<div><label>${lbl(e.task,k)}</label><input type="number" inputmode="${k==='lyx'?'decimal':'numeric'}" min="0" step="${k==='lyx'?'any':'1'}" data-pk="${k}" value="${esc(e.m[k]||'')}" placeholder="0"></div>`).join('')}</div><p class="mut" style="margin:8px 0 0">Fill any one field and the rest count as 0. Leave all blank to measure it later.</p>`;
  return `<div class="card" style="border-color:var(--acc)"><b>${pid?'Edit post':'Add post'}</b>
  <p class="mut" style="margin:4px 0 0">Posts from runs you logged already show up here. Add only the ones you did not log.</p>
  <label>Task</label><select id="p-task"><option value="">Pick a task</option>${names.map(n=>`<option ${n===e.task?'selected':''}>${esc(n)}</option>`).join('')}</select>
@@ -422,6 +432,15 @@ function mSummary(title,total,meas){
  ${n?`<div class="mgrid" style="margin-top:10px">${[['Likes','likes',f1],['Comments','comments',f1],['Reposts','reposts',f1],['Views','views',f1],['Tippers','tippers',f1],['LYX','lyx',f2]].map(([l,k,f])=>`<div><span class="mut">${l} per post</span><br><b>${f(av(k))}</b></div>`).join('')}</div>
  <p class="mut" style="margin:10px 0 0">Total ${f2(t.lyx)} LYX from ${t.tippers} tipper${t.tippers===1?'':'s'}${t.tippers?' · '+f2(t.lyx/t.tippers)+' LYX per tipper':''}</p>`:'<p class="mut" style="margin:8px 0 0">No numbers yet.</p>'}</div>`;
 }
+function mSummaryR(title,total,meas,dr){
+ const n=meas.length,t={};MK.forEach(k=>t[k]=meas.reduce((a,r)=>a+(r.m[k]||0),0));
+ const av=k=>n?t[k]/n:0;
+ const ed=dr.filter(r=>r.result==='edited').length,dc=dr.filter(r=>r.result==='discarded').length;
+ const pct=dr.length?Math.round((ed+dc)/dr.length*100):0;
+ return `<div class="card"><div class="row"><b>${esc(title)}</b><span class="mut">${n} of ${total} replies measured</span></div>
+ <p class="mut" style="margin:6px 0 0">Quality: ${dr.length} drafted · ${ed} edited · ${dc} discarded${dr.length?' ('+pct+'% needed changes)':''}</p>
+ ${n?`<div class="mgrid" style="margin-top:10px">${[['Likes','likes'],['Comments received','comments'],['Views (low signal)','views']].map(([l,k])=>`<div><span class="mut">${l} per reply</span><br><b>${f1(av(k))}</b></div>`).join('')}</div>${(t.reposts||t.tippers||t.lyx)?`<p class="mut" style="margin:10px 0 0">Also: ${t.reposts} reposts · ${t.tippers} tipper${t.tippers===1?'':'s'} · ${f2(t.lyx)} LYX</p>`:''}`:'<p class="mut" style="margin:8px 0 0">No numbers yet.</p>'}</div>`;
+}
 function baSummary(c){
  const W=14*DAY,pool=S.runs.filter(r=>!r.manual&&(!c.task||r.task===c.task));
  const bef=pool.filter(r=>r.ts>=c.ts-W&&r.ts<c.ts),aft=pool.filter(r=>r.ts>=c.ts&&r.ts<=c.ts+W);
@@ -447,8 +466,12 @@ function rReview(){
  h+=hd('By task');
  const sOk=r=>rs==='all'||(rs==='old'?!!r.old:!r.old);
  const wAll=all.filter(inRw).filter(sOk),wDone=done.filter(inRw).filter(sOk);
- h+=mSummary('All tasks',wAll.length,wDone);
- [...new Set(wAll.map(r=>r.task))].sort().forEach(n=>{h+=mSummary(n,wAll.filter(r=>r.task===n).length,wDone.filter(r=>r.task===n))});
+ const pAll=wAll.filter(r=>!isRep(r.task)),rAll=wAll.filter(r=>isRep(r.task));
+ const pDone=wDone.filter(r=>!isRep(r.task)),rDone=wDone.filter(r=>isRep(r.task));
+ const rDr=S.runs.filter(r=>!r.manual&&r.outcome==='drafted'&&isRep(r.task)).filter(inRw).filter(sOk);
+ h+=mSummary('All posts',pAll.length,pDone);
+ if(rAll.length||rDr.length)h+=mSummaryR('All replies',rAll.length,rDone,rDr);
+ [...new Set(wAll.map(r=>r.task).concat(rDr.map(r=>r.task)))].sort().forEach(n=>{const a1=wAll.filter(r=>r.task===n).length,d1=wDone.filter(r=>r.task===n);h+=isRep(n)?mSummaryR(n,a1,d1,rDr.filter(r=>r.task===n)):mSummary(n,a1,d1)});
  if(wDone.length)h+=`<details ${ml>15?'open':''}><summary>Measured posts (${wDone.length})</summary>${wDone.slice(0,ml).map(mCard).join('')}${wDone.length>ml?`<p class="mut">Showing the latest ${ml} of ${wDone.length}.</p><button class="btn" data-a="mmore">Show 15 more</button>`:''}</details>`;
  h+=hd('Decisions and changes');
  h+=`<div class="card"><b>${cid?'Edit change':'Decision or change'}</b>
@@ -498,15 +521,15 @@ function tips(a){
 function rHealth(){
  const runs=S.runs.filter(r=>!r.manual).filter(inWin).filter(fOk),a=agg(runs);
  const winBtns=[[7,'7d'],[14,'14d'],[30,'30d'],[0,'All']].map(([v,l])=>`<button class="${win===v?'on':''}" data-a="win:${v}">${l}</button>`).join('');
- let h=`<div class="card">${freqBar()}<div class="seg">${winBtns}</div></div>
- <div class="stat"><div><b>${a.n}</b><span>runs</span></div><div><b>${a.n?Math.round(a.clean/a.n*100):0}%</b><span>clean</span></div><div><b>${a.pushes}</b><span>pushes</span></div></div>`;
+ const stat=a=>`<div class="stat"><div><b>${a.n}</b><span>runs</span></div><div><b>${a.n?Math.round(a.clean/a.n*100):0}%</b><span>clean</span></div><div><b>${a.pushes}</b><span>pushes</span></div></div>`;
+ let h=`<div class="card">${freqBar()}<div class="seg">${winBtns}</div></div>`;
  const od=overdue().filter(o=>fOk({task:o.n}));
  if(od.length)h+=`<div class="banner">Overdue: ${od.map(o=>esc(o.n)+' ('+o.days+'d since last log)').join(', ')}</div>`;
  const names=[...new Set(runs.map(r=>r.task))];
- names.forEach(n=>{
+ const cardFor=n=>{
   const x=agg(runs.filter(r=>r.task===n)),tp=tips(x);
   const chip=(txt,c)=>`<span class="chip ${c||''}">${txt}</span>`;
-  h+=`<div class="card"><div class="row"><b>${esc(n)}</b><span class="mut">${x.n} run${x.n>1?'s':''}</span></div><div class="chips">
+  return `<div class="card"><div class="row"><b>${esc(n)}</b><span class="mut">${x.n} run${x.n>1?'s':''}</span></div><div class="chips">
   ${chip('clean '+x.clean+'/'+x.n,x.clean===x.n?'ok':'')}
   ${x.pushes?chip(x.pushes+' push'+(x.pushes>1?'es':''),'warn'):''}
   ${x.wrong?chip(x.wrong+' wrong skip','bad'):''}
@@ -516,6 +539,11 @@ function rHealth(){
   ${x.mem?chip(x.mem+' memory fail','bad'):''}
   ${x.err?chip(x.err+' error','bad'):''}
   </div>${tp.map(t=>`<div class="tip">${esc(t)}</div>`).join('')}</div>`;
+ };
+ [['Posts',names.filter(n=>!isRep(n))],['Replies',names.filter(n=>isRep(n))]].forEach(([g,ns])=>{
+  if(!ns.length)return;
+  h+=hd(g)+stat(agg(runs.filter(r=>ns.includes(r.task))));
+  ns.forEach(n=>{h+=cardFor(n)});
  });
  if(!names.length)h+='<div class="card mut">No runs in this window.</div>';
  h+='<p class="mut">Pointers, not diagnosis. They come from counts only.</p>';
@@ -550,7 +578,7 @@ function rHistory(){
 function rSetup(){
  const learned=S.runs.filter(r=>r.corrected).length;
  $('#app').innerHTML=`<div class="card"><b>Tasks</b><p class="mut" style="margin:4px 0 0">Days between runs. 0 means no schedule, so no overdue alert.</p>
- ${S.tasks.map((t,i)=>i===editIdx?`<div style="margin-top:10px;border:1px solid var(--acc);border-radius:12px;padding:10px"><input id="en" value="${esc(t.n)}"><div class="row" style="margin-top:8px;gap:8px"><input id="ed" type="number" min="0" value="${t.d}" style="width:90px"><span class="mut">days between runs</span></div><div class="seg" style="margin-top:10px"><button class="on ok" data-a="tsave:${i}">Save</button><button data-a="tcancel">Cancel</button><button data-a="deltask:${i}" style="margin-left:auto;color:var(--bad)">Delete</button></div></div>`:`<div class="row" style="margin-top:10px;gap:8px"><div><b>${esc(t.n)}</b><div class="mut">${t.d?'every '+t.d+(t.d===1?' day':' days'):'no schedule'}</div></div><button class="btn" data-a="tedit:${i}">Edit</button></div>`).join('')}
+ ${S.tasks.map((t,i)=>i===editIdx?`<div style="margin-top:10px;border:1px solid var(--acc);border-radius:12px;padding:10px"><input id="en" value="${esc(t.n)}"><div class="row" style="margin-top:8px;gap:8px"><input id="ed" type="number" min="0" value="${t.d}" style="width:90px"><span class="mut">days between runs</span></div><div class="row" style="margin-top:8px;gap:8px"><select id="ek" style="width:110px"><option value="post" ${kindOf(t.n)!=='reply'?'selected':''}>Post</option><option value="reply" ${kindOf(t.n)==='reply'?'selected':''}>Reply</option></select><span class="mut">task type</span></div><div class="seg" style="margin-top:10px"><button class="on ok" data-a="tsave:${i}">Save</button><button data-a="tcancel">Cancel</button><button data-a="deltask:${i}" style="margin-left:auto;color:var(--bad)">Delete</button></div></div>`:`<div class="row" style="margin-top:10px;gap:8px"><div><b>${esc(t.n)}</b><div class="mut">${t.d?'every '+t.d+(t.d===1?' day':' days'):'no schedule'}${kindOf(t.n)==='reply'?' · reply task':''}</div></div><button class="btn" data-a="tedit:${i}">Edit</button></div>`).join('')}
  <button class="btn" style="margin-top:12px" data-a="addtask">Add task</button></div>
  <div class="card"><b>Sync</b>${cfg?`<p class="mut" style="margin:4px 0 10px">Connected to <b>${esc(cfg.repo)}</b>. ${esc(syncMsg)}.</p><div class="seg"><button data-a="syncnow">Sync now</button><button data-a="disconnect">Disconnect</button></div>`:`<p class="mut" style="margin:4px 0 0">Saves your log to a private GitHub repo so it survives a cleared browser and works on every device. Use a <b>private</b> repo.</p><label>Repo (owner/name)</label><input id="sr" placeholder="mikkyprestige/metrik-data" autocapitalize="none" autocorrect="off"><label>Access token</label><input id="st" type="password" placeholder="github_pat_..." autocomplete="off"><p class="mut" style="margin:6px 0 0">Fine-grained token, only that repo, Contents: read and write. It stays in this browser and is never exported.</p><button class="primary" style="margin-top:12px" data-a="connect">Connect and sync</button>`}</div>
  <div class="card"><b>Backup</b><p class="mut" style="margin:4px 0 10px">Your data is kept in this browser${cfg?" and in your repo":""}. Export to a file and keep it in Drive or email it to yourself.</p>
@@ -586,7 +614,7 @@ document.addEventListener('click',e=>{
  else if(a==='msave'){
   const r=S.runs.find(r=>r.id===x);if(!r)return;const m={};
   document.querySelectorAll('[data-rid="'+x+'"]').forEach(i=>{m[i.dataset.k]=num(i.value)});
-  MK.forEach(k=>{if(m[k]===undefined)m[k]=0});
+  MK.forEach(k=>{if(m[k]===undefined)m[k]=(r.m&&r.m[k])||0});
   ['likes','comments','reposts','views','tippers'].forEach(k=>{m[k]=Math.round(m[k])});
   m.at=Date.now();r.m=m;r.u=Date.now();mid=null;save();toast('Saved');rReview();
  }
@@ -633,7 +661,7 @@ document.addEventListener('click',e=>{
  else if(a==='tcancel'){editIdx=-1;rSetup()}
  else if(a==='tsave'){const t=S.tasks[Number(x)],nn=($('#en').value||'').trim(),old=t.n;if(!nn){toast('Name needed');return}
   if(S.tasks.some((o,j)=>j!==Number(x)&&o.n===nn)){toast('Name already used');return}
-  t.n=nn;t.d=Math.max(0,Number($('#ed').value)||0);S.tu=Date.now();S.runs.forEach(r=>{if(r.task===old){r.task=nn;r.u=Date.now()}});editIdx=-1;save();toast('Saved');rSetup()}
+  t.n=nn;t.d=Math.max(0,Number($('#ed').value)||0);t.k=$('#ek').value==='reply'?'reply':'post';S.tu=Date.now();S.runs.forEach(r=>{if(r.task===old){r.task=nn;r.u=Date.now()}});editIdx=-1;save();toast('Saved');rSetup()}
  else if(a==='deltask'){if(confirm('Delete this task? Logged runs stay.')){S.tu=Date.now();S.tasks.splice(Number(x),1);editIdx=-1;save();rSetup()}}
  else if(a==='export')doExport();
  else if(a==='copy'){const t=JSON.stringify(S);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{S.lastExport=Date.now();save();toast('Copied');rSetup()}).catch(()=>toast('Copy blocked. Use Export file.'))}
@@ -674,7 +702,7 @@ document.addEventListener('change',e=>{
  else if(id==='e-task'&&ed)ed.task=e.target.value;
  else if(id==='c-task')cf.task=e.target.value;
  else if(id==='c-file')cf.f=e.target.value;
- else if(id==='p-task'&&pf)pf.task=e.target.value;
+ else if(id==='p-task'&&pf){pf.task=e.target.value;rReview()}
  else if(id==='p-when'&&pf){const t=new Date(e.target.value).getTime();if(!isNaN(t)){pf.ts=t;rReview()}}
  else if(id==='c-when'){const t=new Date(e.target.value).getTime();if(!isNaN(t))cf.ts=t}
  else if(id==='e-when'&&ed){const t=new Date(e.target.value).getTime();if(!isNaN(t))ed.ts=t}
