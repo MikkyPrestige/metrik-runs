@@ -91,7 +91,7 @@ function load(){
  return seed();
 }
 let S=load();
-S.deleted=S.deleted||{};S.tu=S.tu||0;S.changes=S.changes||[];
+S.deleted=S.deleted||{};S.tu=S.tu||0;S.changes=S.changes||[];if(S.own===undefined)S.own=true;S.ownU=S.ownU||0;
 if(!S.tasks.some(t=>t.n==='Join conversation')){S.tasks.splice(3,0,{n:'Join conversation',d:0})}
 function migrateRename(from,to){
  const i=S.tasks.findIndex(t=>t.n===from);
@@ -127,9 +127,10 @@ function save(){persist();schedulePush()}
 const FILE='metrik-runs-data.json';
 let syncBusy=false,syncAgain=false,syncTm=null,syncMsg='',lastSync=null,syncErr=false;
 const runKey=r=>r.manual?r.id:r.ts+'|'+r.task;
-function payload(s){return{tasks:s.tasks,runs:s.runs,changes:s.changes||[],deleted:s.deleted||{},tu:s.tu||0}}
+function payload(s){return{tasks:s.tasks,runs:s.runs,changes:s.changes||[],deleted:s.deleted||{},tu:s.tu||0,own:s.own!==false,ownU:s.ownU||0}}
 function mergeState(a,b){
- const out={tasks:a.tasks,runs:[],changes:[],deleted:Object.assign({},a.deleted||{}),tu:a.tu||0,lastExport:a.lastExport||null};
+ const out={tasks:a.tasks,runs:[],changes:[],deleted:Object.assign({},a.deleted||{}),tu:a.tu||0,lastExport:a.lastExport||null,own:a.own!==false,ownU:a.ownU||0};
+ if((b.ownU||0)>(a.ownU||0)){out.own=b.own!==false;out.ownU=b.ownU}
  Object.entries(b.deleted||{}).forEach(([k,v])=>{out.deleted[k]=Math.max(out.deleted[k]||0,v)});
  if((b.tu||0)>(a.tu||0)&&Array.isArray(b.tasks)){out.tasks=b.tasks;out.tu=b.tu}
  const byId=new Map();
@@ -363,6 +364,7 @@ const kindOf=n=>{const t=S.tasks.find(t=>t.n===n);return(t&&t.k)||(REPLY_RX.test
 const isRep=n=>kindOf(n)==='reply';
 const ML_R={likes:'Likes',comments:'Comments received',views:'Views (low signal)'};
 const mkFor=n=>isRep(n)?['likes','comments','views']:MK;
+const ev=r=>{const m=Object.assign({},r.m||{});const own=(S.own!==false&&!r.noLike)?1:0;m.rawLikes=m.likes||0;m.rawComments=m.comments||0;m.likes=Math.max(0,m.rawLikes-own);m.comments=Math.max(0,m.rawComments-(r.ownC||0));return m};
 const lbl=(n,k)=>isRep(n)?(ML_R[k]||ML[k]):ML[k];
 function mChips(task,m){
  if(!isRep(task))return `<div class="chips"><span class="chip">${m.likes} likes</span><span class="chip">${m.comments} comments</span><span class="chip">${m.reposts} reposts</span><span class="chip">${m.views} views</span><span class="chip ${m.tippers?'ok':''}">${m.tippers} tipper${m.tippers===1?'':'s'} · ${f2(m.lyx)} LYX</span></div>`;
@@ -381,10 +383,10 @@ function mCard(r){
   <div class="seg" style="margin-top:12px"><button class="primary" style="margin-top:0;width:auto;flex:1" data-a="lsave">Save</button><button class="btn" data-a="lcancel">Cancel</button></div></div>`;
  const tools=r.manual?`<button class="x" data-a="pedit:${r.id}">Edit</button><button class="x" data-a="pdel:${r.id}">Delete</button>`:`<button class="x" data-a="ledit:${r.id}">Edit</button>`;
  if(!r.m&&age<7){const d=7-age;return `<div class="card">${head}<p class="mut" style="margin:8px 0 0">Measured at 7 days. Due in ${d} day${d===1?'':'s'}.</p>${tools}</div>`}
- if(r.m&&r.id!==mid){const m=r.m;
-  return `<div class="card">${head}${mChips(r.task,m)}<button class="x" data-a="mopen:${r.id}">Update numbers</button><button class="x" data-a="mclear:${r.id}">Clear numbers</button>${tools}</div>`}
+ if(r.m&&r.id!==mid){const m=ev(r);
+  return `<div class="card">${head}${mChips(r.task,m)}${(m.rawLikes!==m.likes||m.rawComments!==m.comments)?`<p class="mut" style="margin:6px 0 0">Likes and comments exclude yours. Entered: ${m.rawLikes} likes, ${m.rawComments} comments.</p>`:''}<button class="x" data-a="mopen:${r.id}">Update numbers</button><button class="x" data-a="mclear:${r.id}">Clear numbers</button>${tools}</div>`}
  const m=r.m||{};
- return `<div class="card">${head}<div class="mgrid">${mkFor(r.task).map(k=>`<div><label>${lbl(r.task,k)}</label><input type="number" inputmode="${k==='lyx'?'decimal':'numeric'}" min="0" step="${k==='lyx'?'any':'1'}" data-rid="${r.id}" data-k="${k}" value="${m[k]||''}" placeholder="0"></div>`).join('')}</div><button class="primary" data-a="msave:${r.id}">Save numbers</button>${r.m?'<button class="x" data-a="mcancel">Cancel</button>':''}${tools}</div>`;
+ return `<div class="card">${head}<div class="mgrid">${mkFor(r.task).map(k=>`<div><label>${lbl(r.task,k)}</label><input type="number" inputmode="${k==='lyx'?'decimal':'numeric'}" min="0" step="${k==='lyx'?'any':'1'}" data-rid="${r.id}" data-k="${k}" value="${m[k]||''}" placeholder="0"></div>`).join('')}</div>${S.own!==false?`<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" data-nl="${r.id}" ${r.noLike?'checked':''} style="width:auto"> I didn't like this one</label>`:''}<label>My own comments here</label><input type="number" inputmode="numeric" min="0" data-oc="${r.id}" value="${r.ownC||''}" placeholder="0"><button class="primary" data-a="msave:${r.id}">Save numbers</button>${r.m?'<button class="x" data-a="mcancel">Cancel</button>':''}${tools}</div>`;
 }
 function newPf(k){return{task:k?k.task:'',ts:k?k.ts:Date.now(),link:'',note:'',old:k?k.old:false,m:{}}}
 function pForm(){
@@ -428,8 +430,8 @@ function savePost(next){
  pf=keep;pid=null;save();toast('Saved');rReview();if(keep)window.scrollTo(0,0);
 }
 function mSummary(title,total,meas){
- const n=meas.length,t={};MK.forEach(k=>t[k]=meas.reduce((a,r)=>a+(r.m[k]||0),0));
- const av=k=>n?t[k]/n:0,tpn=meas.filter(r=>(r.m.tippers||0)>0||(r.m.lyx||0)>0).length;
+ const n=meas.length,t={};MK.forEach(k=>t[k]=meas.reduce((a,r)=>a+(ev(r)[k]||0),0));
+ const av=k=>n?t[k]/n:0,tpn=meas.filter(r=>(ev(r).tippers||0)>0||(ev(r).lyx||0)>0).length;
  return `<div class="card"><div class="row"><b>${esc(title)}</b><span class="mut">${n} of ${total} posts measured</span></div>
  ${n?`<div class="mgrid" style="margin-top:10px">${[['Likes','likes',f1],['Comments','comments',f1],['Reposts','reposts',f1],['Views','views',f1],['Tips','tippers',f1],['LYX','lyx',f2]].map(([l,k,f])=>`<div><span class="mut">${l} per post</span><br><b>${f(av(k))}</b></div>`).join('')}</div>
  <p class="mut" style="margin:10px 0 0">Tipped: ${tpn} of ${n} post${n===1?'':'s'} · ${f2(t.lyx)} LYX across ${t.tippers} tip${t.tippers===1?'':'s'}${t.tippers?' · '+f2(t.lyx/t.tippers)+' LYX per tip':''}</p>`:'<p class="mut" style="margin:8px 0 0">No numbers yet.</p>'}</div>`;
@@ -437,7 +439,7 @@ function mSummary(title,total,meas){
 const BL={likes:'likes',comments:'comments',views:'views',reposts:'reposts',tippers:'tippers',lyx:'LYX tipped'};
 function bpRow(r,i,k,tipList){
  if(r.id===mid&&mfrom==='best'){bpOpen=r.id;return `<div style="border-top:1px solid var(--line);padding:10px 0">${mCard(r)}</div>`}
- const m=r.m,fv=k==='lyx'?f2(m[k]):String(m[k]);
+ const m=ev(r),fv=k==='lyx'?f2(m[k]):String(m[k]);
  const tip=(m.tippers||m.lyx)?`<span class="chip ok">${m.tippers} tipper${m.tippers===1?'':'s'} · ${f2(m.lyx)} LYX</span>`:'';
  const main=tipList?'':`<span class="chip">${fv} ${BL[k]}</span>`;
  const lk=r.link?`<div style="margin-top:6px;word-break:break-all"><a href="https://${esc(r.link)}" target="_blank" rel="noopener" style="color:var(--acc);font-size:14px">${esc(r.link)}</a></div>`:'<div class="mut" style="margin-top:6px">No link saved</div>';
@@ -452,25 +454,25 @@ function rBest(wAll,wDone){
  const sel=bt?'':`<label>Rank by</label><select id="b-rank">${opts.map(([k,l])=>`<option value="${k}" ${k===bk?'selected':''}>${l}</option>`).join('')}</select>`;
  let head='',list;
  if(bt){
-  const tp=meas.filter(r=>r.m.tippers>0||r.m.lyx>0).sort((a,b)=>(b.m.lyx-a.m.lyx)||(b.m.tippers-a.m.tippers)||(b.ts-a.ts));
-  const tl=tp.reduce((a,r)=>a+r.m.lyx,0),tt=tp.reduce((a,r)=>a+r.m.tippers,0);
+  const tp=meas.filter(r=>ev(r).tippers>0||ev(r).lyx>0).sort((a,b)=>(ev(b).lyx-ev(a).lyx)||(ev(b).tippers-ev(a).tippers)||(b.ts-a.ts));
+  const tl=tp.reduce((a,r)=>a+ev(r).lyx,0),tt=tp.reduce((a,r)=>a+ev(r).tippers,0);
   head=tp.length?`<p class="mut" style="margin:10px 0 0">${tp.length} tipped ${bg==='reply'?(tp.length===1?'reply':'replies'):(tp.length===1?'post':'posts')} · ${tt} tip${tt===1?'':'s'} · ${f2(tl)} LYX in total</p>`:'';
   list=tp.length?tp.map((r,i)=>bpRow(r,i,'lyx',true)).join(''):'<p class="mut" style="margin:10px 0 0">No tipped '+(bg==='reply'?'replies':'posts')+' in this window.</p>';
  }else{
-  const rk=meas.filter(r=>r.m[bk]>0).sort((a,b)=>(b.m[bk]-a.m[bk])||(b.ts-a.ts)).slice(0,5);
+  const rk=meas.filter(r=>ev(r)[bk]>0).sort((a,b)=>(ev(b)[bk]-ev(a)[bk])||(b.ts-a.ts)).slice(0,5);
   list=rk.length?rk.map((r,i)=>bpRow(r,i,bk,false)).join(''):'<p class="mut" style="margin:10px 0 0">None with '+BL[bk]+' yet.</p>';
  }
  const note=left>0?`<p class="mut" style="margin:10px 0 0">${left} ${bg==='reply'?(left===1?'reply':'replies'):(left===1?'post':'posts')} not measured yet, so not ranked.</p>`:'';
  return `<div class="card"><b>Best ${bg==='reply'?'replies':'posts'}</b><p class="mut" style="margin:4px 0 8px">Measured items in the window above. Totals count tips, not people.</p>${seg}${sel}${head}${list}${note}</div>`;
 }
 function mSummaryR(title,total,meas,dr){
- const n=meas.length,t={};MK.forEach(k=>t[k]=meas.reduce((a,r)=>a+(r.m[k]||0),0));
+ const n=meas.length,t={};MK.forEach(k=>t[k]=meas.reduce((a,r)=>a+(ev(r)[k]||0),0));
  const av=k=>n?t[k]/n:0;
  const ed=dr.filter(r=>r.result==='edited').length,dc=dr.filter(r=>r.result==='discarded').length;
  const pct=dr.length?Math.round((ed+dc)/dr.length*100):0;
  return `<div class="card"><div class="row"><b>${esc(title)}</b><span class="mut">${n} of ${total} replies measured</span></div>
  <p class="mut" style="margin:6px 0 0">Quality: ${dr.length} drafted · ${ed} edited · ${dc} discarded${dr.length?' ('+pct+'% needed changes)':''}</p>
- ${n?`<div class="mgrid" style="margin-top:10px">${[['Likes','likes'],['Comments received','comments'],['Views (low signal)','views']].map(([l,k])=>`<div><span class="mut">${l} per reply</span><br><b>${f1(av(k))}</b></div>`).join('')}</div>${(t.reposts||t.tippers||t.lyx)?`<p class="mut" style="margin:10px 0 0">Also: ${t.reposts} reposts · tips on ${meas.filter(r=>(r.m.tippers||0)>0||(r.m.lyx||0)>0).length} of ${n} repl${n===1?'y':'ies'} · ${f2(t.lyx)} LYX across ${t.tippers} tip${t.tippers===1?'':'s'}</p>`:''}`:'<p class="mut" style="margin:8px 0 0">No numbers yet.</p>'}</div>`;
+ ${n?`<div class="mgrid" style="margin-top:10px">${[['Likes','likes'],['Comments received','comments'],['Views (low signal)','views']].map(([l,k])=>`<div><span class="mut">${l} per reply</span><br><b>${f1(av(k))}</b></div>`).join('')}</div>${(t.reposts||t.tippers||t.lyx)?`<p class="mut" style="margin:10px 0 0">Also: ${t.reposts} reposts · tips on ${meas.filter(r=>(ev(r).tippers||0)>0||(ev(r).lyx||0)>0).length} of ${n} repl${n===1?'y':'ies'} · ${f2(t.lyx)} LYX across ${t.tippers} tip${t.tippers===1?'':'s'}</p>`:''}`:'<p class="mut" style="margin:8px 0 0">No numbers yet.</p>'}</div>`;
 }
 function baSummary(c){
  const W=14*DAY,pool=S.runs.filter(r=>!r.manual&&(!c.task||r.task===c.task));
@@ -613,6 +615,8 @@ function rSetup(){
  ${S.tasks.map((t,i)=>i===editIdx?`<div style="margin-top:10px;border:1px solid var(--acc);border-radius:12px;padding:10px"><input id="en" value="${esc(t.n)}"><div class="row" style="margin-top:8px;gap:8px"><input id="ed" type="number" min="0" value="${t.d}" style="width:90px"><span class="mut">days between runs</span></div><div class="row" style="margin-top:8px;gap:8px"><select id="ek" style="width:110px"><option value="post" ${kindOf(t.n)!=='reply'?'selected':''}>Post</option><option value="reply" ${kindOf(t.n)==='reply'?'selected':''}>Reply</option></select><span class="mut">task type</span></div><div class="seg" style="margin-top:10px"><button class="on ok" data-a="tsave:${i}">Save</button><button data-a="tcancel">Cancel</button><button data-a="deltask:${i}" style="margin-left:auto;color:var(--bad)">Delete</button></div></div>`:`<div class="row" style="margin-top:10px;gap:8px"><div><b>${esc(t.n)}</b><div class="mut">${t.d?'every '+t.d+(t.d===1?' day':' days'):'no schedule'}${kindOf(t.n)==='reply'?' · reply task':''}</div></div><button class="btn" data-a="tedit:${i}">Edit</button></div>`).join('')}
  <button class="btn" style="margin-top:12px" data-a="addtask">Add task</button></div>
  <div class="card"><b>Sync</b>${cfg?`<p class="mut" style="margin:4px 0 10px">Connected to <b>${esc(cfg.repo)}</b>. ${esc(syncMsg)}.</p><div class="seg"><button data-a="syncnow">Sync now</button><button data-a="disconnect">Disconnect</button></div>`:`<p class="mut" style="margin:4px 0 0">Saves your log to a private GitHub repo so it survives a cleared browser and works on every device. Use a <b>private</b> repo.</p><label>Repo (owner/name)</label><input id="sr" placeholder="mikkyprestige/metrik-data" autocapitalize="none" autocorrect="off"><label>Access token</label><input id="st" type="password" placeholder="github_pat_..." autocomplete="off"><p class="mut" style="margin:6px 0 0">Fine-grained token, only that repo, Contents: read and write. It stays in this browser and is never exported.</p><button class="primary" style="margin-top:12px" data-a="connect">Connect and sync</button>`}</div>
+ <div class="card"><b>My own likes</b><p class="mut" style="margin:4px 0 10px">When on, one like on every Metrik post and reply is counted as yours and left out of the numbers. Mark the rare one you did not like when you measure it.</p>
+ <div class="seg"><button class="${S.own!==false?'on ok':''}" data-a="ownt:1">I like everything</button><button class="${S.own===false?'on':''}" data-a="ownt:0">Count all likes</button></div></div>
  <div class="card"><b>Backup</b><p class="mut" style="margin:4px 0 10px">Your data is kept in this browser${cfg?" and in your repo":""}. Export to a file and keep it in Drive or email it to yourself.</p>
  <div class="seg"><button data-a="export">Export file</button><button data-a="copy">Copy as text</button><button data-a="import">Import file</button></div>
  <p class="mut" style="margin:10px 0 0">Last export: ${S.lastExport?new Date(S.lastExport).toLocaleString():'never'}</p></div>
@@ -642,6 +646,7 @@ document.addEventListener('click',e=>{
  else if(a==='pdel'){if(confirm('Delete this post?')){S.deleted[x]=Date.now();S.runs=S.runs.filter(r=>r.id!==x);if(pid===x){pf=null;pid=null}save();rReview()}}
  else if(a==='mclear'){const r=S.runs.find(r=>r.id===x);if(r&&confirm('Clear the numbers for this post?')){delete r.m;r.u=Date.now();save();rReview()}}
  else if(a==='mopen'){mid=x;mfrom=(y==='best')?'best':'list';rReview()}
+ else if(a==='ownt'){S.own=(x==='1');S.ownU=Date.now();save();rSetup()}
  else if(a==='bgrp'){bg=x==='reply'?'reply':'post';rReview()}
  else if(a==='btip'){bt=!bt;rReview()}
  else if(a==='mcancel'){mid=null;rReview()}
@@ -650,6 +655,8 @@ document.addEventListener('click',e=>{
   document.querySelectorAll('[data-rid="'+x+'"]').forEach(i=>{m[i.dataset.k]=num(i.value)});
   MK.forEach(k=>{if(m[k]===undefined)m[k]=(r.m&&r.m[k])||0});
   ['likes','comments','reposts','views','tippers'].forEach(k=>{m[k]=Math.round(m[k])});
+  const nl=document.querySelector('[data-nl="'+x+'"]'),oc=document.querySelector('[data-oc="'+x+'"]');
+  if(nl)r.noLike=nl.checked;if(oc)r.ownC=Math.round(num(oc.value));
   m.at=Date.now();r.m=m;r.u=Date.now();mid=null;save();toast('Saved');rReview();
  }
  else if(a==='csave'){
