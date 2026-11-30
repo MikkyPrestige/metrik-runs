@@ -318,6 +318,7 @@ function rPanel(){
  <label>Pushes I had to send</label>
  <div class="stepper"><button class="btn" data-a="push:-1">−</button><b>${draft.pushes}</b><button class="btn" data-a="push:1">+</button></div>
  ${draft.outcome==='drafted'?`<label>What I did with the draft</label>${seg('result',[['pending','Not yet'],['approved','Approved','ok'],['edited','Edited'],['discarded','Discarded','bad']],draft.result)}`:''}
+ ${draft.outcome==='drafted'?`<label>Did it skip first, wrongly?</label>${seg('wrongSkip',[['false','No'],['true','Yes, then I pushed','bad']],String(draft.wrongSkip))}`:''}
  ${draft.outcome==='skipped'?`<label>Was the skip right?</label>${seg('wrongSkip',[['false','Right','ok'],['true','Wrong','bad']],String(draft.wrongSkip))}`:''}
  <label>Memory save failed?</label>${seg('memFail',[['false','No'],['true','Yes','bad']],String(draft.memFail))}
  <label>When</label><input type="datetime-local" id="when" value="${localVal(draft.ts)}">
@@ -343,6 +344,7 @@ function editCard(){
  <label>Pushes I had to send</label>
  <div class="stepper"><button class="btn" data-a="epush:-1">−</button><b>${e.pushes}</b><button class="btn" data-a="epush:1">+</button></div>
  ${e.outcome==='drafted'?`<label>What I did with the draft</label>${segE('result',[['pending','Not yet'],['approved','Approved','ok'],['edited','Edited'],['discarded','Discarded','bad']],e.result)}`:''}
+ ${e.outcome==='drafted'?`<label>Did it skip first, wrongly?</label>${segE('wrongSkip',[['false','No'],['true','Yes, then I pushed','bad']],String(!!e.wrongSkip))}`:''}
  ${e.outcome==='skipped'?`<label>Was the skip right?</label>${segE('wrongSkip',[['false','Right','ok'],['true','Wrong','bad']],String(!!e.wrongSkip))}`:''}
  <label>Memory save failed?</label>${segE('memFail',[['false','No'],['true','Yes','bad']],String(!!e.memFail))}
  <label>When</label><input type="datetime-local" id="e-when" value="${localVal(e.ts)}">
@@ -590,7 +592,7 @@ function rHistory(){
   if(r.id===eid){h+=editCard();return}
   const chips=[];
   if(r.pushes)chips.push(`<span class="chip warn">${r.pushes} push${r.pushes>1?'es':''}</span>`);
-  if(r.wrongSkip)chips.push('<span class="chip bad">wrong skip</span>');
+  if(r.wrongSkip)chips.push('<span class="chip bad">'+(r.outcome==='drafted'?'skipped first':'wrong skip')+'</span>');
   if(r.memFail)chips.push('<span class="chip bad">memory fail</span>');
   if(r.outcome==='error')chips.push('<span class="chip bad">error</span>');
   if(r.outcome==='skipped'&&!r.wrongSkip)chips.push('<span class="chip">skipped</span>');
@@ -665,7 +667,7 @@ document.addEventListener('click',e=>{
  else if(a==='ecancel'){eid=null;ed=null;rHistory()}
  else if(a==='eset'){
   if(x==='wrongSkip'||x==='memFail')ed[x]=(y==='true');
-  else{ed[x]=y;if(x==='outcome'){ed.result=y==='drafted'?(ed.result&&ed.result!=='none'?ed.result:'pending'):'none';if(y!=='skipped')ed.wrongSkip=false}}
+  else{ed[x]=y;if(x==='outcome'){ed.result=y==='drafted'?(ed.result&&ed.result!=='none'?ed.result:'pending'):'none';if(y==='error')ed.wrongSkip=false}}
   rHistory();
  }
  else if(a==='epush'){ed.pushes=Math.max(0,ed.pushes+Number(x));rHistory()}
@@ -673,14 +675,14 @@ document.addEventListener('click',e=>{
   const r=S.runs.find(r=>r.id===eid);if(!r||!ed.task){toast('Pick a task');return}
   r.task=ed.task;r.outcome=ed.outcome;r.pushes=ed.pushes;
   r.result=ed.outcome==='drafted'?ed.result:'none';
-  r.wrongSkip=ed.outcome==='skipped'&&!!ed.wrongSkip;r.memFail=!!ed.memFail;
+  r.wrongSkip=ed.outcome!=='error'&&!!ed.wrongSkip;r.memFail=!!ed.memFail;
   r.ts=ed.ts;r.note=(ed.note||'').trim();{const lk=normLink(ed.link);if(lk)r.link=lk;else delete r.link}r.u=Date.now();
   eid=null;ed=null;save();toast('Saved');rHistory();
  }
  else if(a==='hpage'){hp+=Number(x);rHistory();window.scrollTo(0,0)}
  else if(a==='set'){
   if(x==='wrongSkip'||x==='memFail')draft[x]=(y==='true');
-  else{draft[x]=y;if(x==='outcome'){draft.result=y==='drafted'?'pending':'none';if(y!=='skipped')draft.wrongSkip=false}}
+  else{draft[x]=y;if(x==='outcome'){draft.result=y==='drafted'?'pending':'none';if(y==='error')draft.wrongSkip=false}}
   rPanel();
  }
  else if(a==='push'){draft.pushes=Math.max(0,draft.pushes+Number(x));rPanel()}
@@ -761,7 +763,7 @@ function saveRun(){
  const corrected=!!(g&&draft.text&&(g.task!==draft.task||g.outcome!==draft.outcome||(g.pushes>0)!==(draft.pushes>0)));
  const r={id:uid(),ts:draft.ts,task:draft.task,outcome:draft.outcome,pushes:draft.pushes,
   result:draft.outcome==='drafted'?draft.result:'none',
-  wrongSkip:draft.outcome==='skipped'&&draft.wrongSkip,memFail:draft.memFail,note:draft.note.trim()};
+  wrongSkip:draft.outcome!=='error'&&draft.wrongSkip,memFail:draft.memFail,note:draft.note.trim()};
  const lk=normLink(draft.link);if(lk)r.link=lk;
  if(corrected){r.corrected=true;r.text=draft.text.slice(0,600)}
  r.u=Date.now();S.runs.push(r);save();draft=newDraft();toast('Saved');render();
