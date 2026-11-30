@@ -264,7 +264,7 @@ function classify(text){
 }
 
 /* ---------- state ---------- */
-let view='log',win=14,tm=null,hp=0,hf='',ff=null,eid=null,ed=null,rw=30,mid=null,cid=null,cf={task:'',text:'',ts:null,f:''},cfl='all',rs='all',ml=15,cOpen=false,cl=5,pf=null,pid=null,le=null,lf={link:'',note:''};const PER=10;
+let view='log',win=14,tm=null,hp=0,hf='',ff=null,eid=null,ed=null,rw=30,mid=null,cid=null,cf={task:'',text:'',ts:null,f:''},cfl='all',bk='likes',bt=false,bg='post',mfrom='list',bpOpen=null,rs='all',ml=15,cOpen=false,cl=5,pf=null,pid=null,le=null,lf={link:'',note:''};const PER=10;
 let draft=newDraft();
 function newDraft(){return{ts:Date.now(),task:'',outcome:'drafted',pushes:0,result:'pending',wrongSkip:false,memFail:false,note:'',link:'',text:'',guess:null,why:''}}
 function applyGuess(){
@@ -427,10 +427,39 @@ function savePost(next){
 }
 function mSummary(title,total,meas){
  const n=meas.length,t={};MK.forEach(k=>t[k]=meas.reduce((a,r)=>a+(r.m[k]||0),0));
- const av=k=>n?t[k]/n:0;
+ const av=k=>n?t[k]/n:0,tpn=meas.filter(r=>(r.m.tippers||0)>0||(r.m.lyx||0)>0).length;
  return `<div class="card"><div class="row"><b>${esc(title)}</b><span class="mut">${n} of ${total} posts measured</span></div>
- ${n?`<div class="mgrid" style="margin-top:10px">${[['Likes','likes',f1],['Comments','comments',f1],['Reposts','reposts',f1],['Views','views',f1],['Tippers','tippers',f1],['LYX','lyx',f2]].map(([l,k,f])=>`<div><span class="mut">${l} per post</span><br><b>${f(av(k))}</b></div>`).join('')}</div>
- <p class="mut" style="margin:10px 0 0">Total ${f2(t.lyx)} LYX from ${t.tippers} tipper${t.tippers===1?'':'s'}${t.tippers?' · '+f2(t.lyx/t.tippers)+' LYX per tipper':''}</p>`:'<p class="mut" style="margin:8px 0 0">No numbers yet.</p>'}</div>`;
+ ${n?`<div class="mgrid" style="margin-top:10px">${[['Likes','likes',f1],['Comments','comments',f1],['Reposts','reposts',f1],['Views','views',f1],['Tips','tippers',f1],['LYX','lyx',f2]].map(([l,k,f])=>`<div><span class="mut">${l} per post</span><br><b>${f(av(k))}</b></div>`).join('')}</div>
+ <p class="mut" style="margin:10px 0 0">Tipped: ${tpn} of ${n} post${n===1?'':'s'} · ${f2(t.lyx)} LYX across ${t.tippers} tip${t.tippers===1?'':'s'}${t.tippers?' · '+f2(t.lyx/t.tippers)+' LYX per tip':''}</p>`:'<p class="mut" style="margin:8px 0 0">No numbers yet.</p>'}</div>`;
+}
+const BL={likes:'likes',comments:'comments',views:'views',reposts:'reposts',tippers:'tippers',lyx:'LYX tipped'};
+function bpRow(r,i,k,tipList){
+ if(r.id===mid&&mfrom==='best'){bpOpen=r.id;return `<div style="border-top:1px solid var(--line);padding:10px 0">${mCard(r)}</div>`}
+ const m=r.m,fv=k==='lyx'?f2(m[k]):String(m[k]);
+ const tip=(m.tippers||m.lyx)?`<span class="chip ok">${m.tippers} tipper${m.tippers===1?'':'s'} · ${f2(m.lyx)} LYX</span>`:'';
+ const main=tipList?'':`<span class="chip">${fv} ${BL[k]}</span>`;
+ const lk=r.link?`<div style="margin-top:6px;word-break:break-all"><a href="https://${esc(r.link)}" target="_blank" rel="noopener" style="color:var(--acc);font-size:14px">${esc(r.link)}</a></div>`:'<div class="mut" style="margin-top:6px">No link saved</div>';
+ return `<div style="border-top:1px solid var(--line);padding:10px 0"><div class="row"><b>${i+1}. ${esc(r.task)}</b><span class="mut">${fmt(r.ts)}</span></div><div class="chips" style="margin-top:6px">${main}${tip}</div>${lk}${tipList?`<button class="x" data-a="mopen:${r.id}:best">Update numbers</button>`:''}</div>`;
+}
+function rBest(wAll,wDone){
+ bpOpen=null;
+ const g=r=>bg==='reply'?isRep(r.task):!isRep(r.task);
+ const meas=wDone.filter(g),left=wAll.filter(g).length-meas.length;
+ const seg=`<div class="seg"><button class="${bg==='post'?'on':''}" data-a="bgrp:post">Posts</button><button class="${bg==='reply'?'on':''}" data-a="bgrp:reply">Replies</button><button class="${bt?'on ok':''}" data-a="btip">Tipped only</button></div>`;
+ const opts=[['likes','Likes'],['comments','Comments'],['views','Views'],['reposts','Reposts'],['tippers','Tippers'],['lyx','LYX tipped']];
+ const sel=bt?'':`<label>Rank by</label><select id="b-rank">${opts.map(([k,l])=>`<option value="${k}" ${k===bk?'selected':''}>${l}</option>`).join('')}</select>`;
+ let head='',list;
+ if(bt){
+  const tp=meas.filter(r=>r.m.tippers>0||r.m.lyx>0).sort((a,b)=>(b.m.lyx-a.m.lyx)||(b.m.tippers-a.m.tippers)||(b.ts-a.ts));
+  const tl=tp.reduce((a,r)=>a+r.m.lyx,0),tt=tp.reduce((a,r)=>a+r.m.tippers,0);
+  head=tp.length?`<p class="mut" style="margin:10px 0 0">${tp.length} tipped ${bg==='reply'?(tp.length===1?'reply':'replies'):(tp.length===1?'post':'posts')} · ${tt} tip${tt===1?'':'s'} · ${f2(tl)} LYX in total</p>`:'';
+  list=tp.length?tp.map((r,i)=>bpRow(r,i,'lyx',true)).join(''):'<p class="mut" style="margin:10px 0 0">No tipped '+(bg==='reply'?'replies':'posts')+' in this window.</p>';
+ }else{
+  const rk=meas.filter(r=>r.m[bk]>0).sort((a,b)=>(b.m[bk]-a.m[bk])||(b.ts-a.ts)).slice(0,5);
+  list=rk.length?rk.map((r,i)=>bpRow(r,i,bk,false)).join(''):'<p class="mut" style="margin:10px 0 0">None with '+BL[bk]+' yet.</p>';
+ }
+ const note=left>0?`<p class="mut" style="margin:10px 0 0">${left} ${bg==='reply'?(left===1?'reply':'replies'):(left===1?'post':'posts')} not measured yet, so not ranked.</p>`:'';
+ return `<div class="card"><b>Best ${bg==='reply'?'replies':'posts'}</b><p class="mut" style="margin:4px 0 8px">Measured items in the window above. Totals count tips, not people.</p>${seg}${sel}${head}${list}${note}</div>`;
 }
 function mSummaryR(title,total,meas,dr){
  const n=meas.length,t={};MK.forEach(k=>t[k]=meas.reduce((a,r)=>a+(r.m[k]||0),0));
@@ -439,7 +468,7 @@ function mSummaryR(title,total,meas,dr){
  const pct=dr.length?Math.round((ed+dc)/dr.length*100):0;
  return `<div class="card"><div class="row"><b>${esc(title)}</b><span class="mut">${n} of ${total} replies measured</span></div>
  <p class="mut" style="margin:6px 0 0">Quality: ${dr.length} drafted · ${ed} edited · ${dc} discarded${dr.length?' ('+pct+'% needed changes)':''}</p>
- ${n?`<div class="mgrid" style="margin-top:10px">${[['Likes','likes'],['Comments received','comments'],['Views (low signal)','views']].map(([l,k])=>`<div><span class="mut">${l} per reply</span><br><b>${f1(av(k))}</b></div>`).join('')}</div>${(t.reposts||t.tippers||t.lyx)?`<p class="mut" style="margin:10px 0 0">Also: ${t.reposts} reposts · ${t.tippers} tipper${t.tippers===1?'':'s'} · ${f2(t.lyx)} LYX</p>`:''}`:'<p class="mut" style="margin:8px 0 0">No numbers yet.</p>'}</div>`;
+ ${n?`<div class="mgrid" style="margin-top:10px">${[['Likes','likes'],['Comments received','comments'],['Views (low signal)','views']].map(([l,k])=>`<div><span class="mut">${l} per reply</span><br><b>${f1(av(k))}</b></div>`).join('')}</div>${(t.reposts||t.tippers||t.lyx)?`<p class="mut" style="margin:10px 0 0">Also: ${t.reposts} reposts · tips on ${meas.filter(r=>(r.m.tippers||0)>0||(r.m.lyx||0)>0).length} of ${n} repl${n===1?'y':'ies'} · ${f2(t.lyx)} LYX across ${t.tippers} tip${t.tippers===1?'':'s'}</p>`:''}`:'<p class="mut" style="margin:8px 0 0">No numbers yet.</p>'}</div>`;
 }
 function baSummary(c){
  const W=14*DAY,pool=S.runs.filter(r=>!r.manual&&(!c.task||r.task===c.task));
@@ -472,7 +501,8 @@ function rReview(){
  h+=mSummary('All posts',pAll.length,pDone);
  if(rAll.length||rDr.length)h+=mSummaryR('All replies',rAll.length,rDone,rDr);
  [...new Set(wAll.map(r=>r.task).concat(rDr.map(r=>r.task)))].sort().forEach(n=>{const a1=wAll.filter(r=>r.task===n).length,d1=wDone.filter(r=>r.task===n);h+=isRep(n)?mSummaryR(n,a1,d1,rDr.filter(r=>r.task===n)):mSummary(n,a1,d1)});
- if(wDone.length)h+=`<details ${ml>15?'open':''}><summary>Measured posts (${wDone.length})</summary>${wDone.slice(0,ml).map(mCard).join('')}${wDone.length>ml?`<p class="mut">Showing the latest ${ml} of ${wDone.length}.</p><button class="btn" data-a="mmore">Show 15 more</button>`:''}</details>`;
+ h+=rBest(wAll,wDone);
+ if(wDone.length)h+=`<details ${ml>15?'open':''}><summary>Measured posts (${wDone.length})</summary>${wDone.slice(0,ml).map(r=>r.id===bpOpen?'':mCard(r)).join('')}${wDone.length>ml?`<p class="mut">Showing the latest ${ml} of ${wDone.length}.</p><button class="btn" data-a="mmore">Show 15 more</button>`:''}</details>`;
  h+=hd('Decisions and changes');
  h+=`<div class="card"><b>${cid?'Edit change':'Decision or change'}</b>
  <label>Task</label><select id="c-task"><option value="">General (all tasks)</option>${S.tasks.map(t=>`<option ${t.n===cf.task?'selected':''}>${esc(t.n)}</option>`).join('')}</select>
@@ -609,7 +639,9 @@ document.addEventListener('click',e=>{
  else if(a==='pedit'){const r=S.runs.find(r=>r.id===x);if(r){const m={};if(r.m)MK.forEach(k=>{m[k]=String(r.m[k]||0)});pf={task:r.task,ts:r.ts,link:r.link||'',note:r.note||'',old:!!r.old,m};pid=x;rReview();window.scrollTo(0,0)}}
  else if(a==='pdel'){if(confirm('Delete this post?')){S.deleted[x]=Date.now();S.runs=S.runs.filter(r=>r.id!==x);if(pid===x){pf=null;pid=null}save();rReview()}}
  else if(a==='mclear'){const r=S.runs.find(r=>r.id===x);if(r&&confirm('Clear the numbers for this post?')){delete r.m;r.u=Date.now();save();rReview()}}
- else if(a==='mopen'){mid=x;rReview()}
+ else if(a==='mopen'){mid=x;mfrom=(y==='best')?'best':'list';rReview()}
+ else if(a==='bgrp'){bg=x==='reply'?'reply':'post';rReview()}
+ else if(a==='btip'){bt=!bt;rReview()}
  else if(a==='mcancel'){mid=null;rReview()}
  else if(a==='msave'){
   const r=S.runs.find(r=>r.id===x);if(!r)return;const m={};
@@ -702,6 +734,7 @@ document.addEventListener('change',e=>{
  else if(id==='e-task'&&ed)ed.task=e.target.value;
  else if(id==='c-task')cf.task=e.target.value;
  else if(id==='c-file')cf.f=e.target.value;
+ else if(id==='b-rank'){bk=e.target.value;rReview()}
  else if(id==='p-task'&&pf){pf.task=e.target.value;rReview()}
  else if(id==='p-when'&&pf){const t=new Date(e.target.value).getTime();if(!isNaN(t)){pf.ts=t;rReview()}}
  else if(id==='c-when'){const t=new Date(e.target.value).getTime();if(!isNaN(t))cf.ts=t}
