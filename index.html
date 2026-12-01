@@ -64,7 +64,8 @@ const T=iso=>new Date(iso).getTime();
 const DEFAULT_TASKS=[
  {n:'LUKSO Update',d:1},{n:'Hup this week',d:7},{n:'Reply to my notifications',d:1},{n:'Join conversation',d:0},
  {n:'NFL daily',d:1},{n:'Football hot topic',d:1},{n:'Big match special',d:0},
- {n:'Community question',d:7},{n:'Creator spotlight',d:7},{n:'Daily brief',d:0}
+ {n:'Community question',d:7},{n:'Creator spotlight',d:7},{n:'Daily brief',d:0},
+ {n:'AI and science',d:2},{n:'World and crypto',d:2}
 ];
 
 function seed(){
@@ -115,10 +116,14 @@ function migrateTasks(){
   if(!S.deleted[id]&&!S.changes.some(c=>c.id===id))S.changes.push({id,ts:new Date('2026-11-25T23:30:00+01:00').getTime(),task:'NFL daily',text:'Football weekly dropped after 3 failed runs. Replaced by NFL daily: results from Sky when it states a score, news from Pro Football Talk.',u:Date.now()});
   did=true;
  }
- ['AI and science','AI and Science'].forEach(n=>{if(migrateRename(n,'Daily brief'))did=true});
+ {
+  let add=false;
+  ['AI and science','World and crypto'].forEach(n=>{if(!S.tasks.some(t=>t.n===n)){S.tasks.push({n,d:2});add=true}});
+  if(add){S.tasks.forEach(t=>{if((t.n==='Daily brief'||t.n==='Big match special')&&t.d!==0)t.d=0});S.tu=Date.now();did=true}
+ }
  return did;
 }
-migrateTasks();
+if(migrateTasks())persist();
 let editIdx=-1;
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Browser storage blocked. Export a backup now.')}}
 function save(){persist();schedulePush()}
@@ -226,7 +231,9 @@ const TASK_RULES=[
  ['Football hot topic',/bbc sport|sky sports|premier league|champions league|hot topic/],
  ['Community question',/community question/],
  ['Creator spotlight',/spotlight/],
- ['Daily brief',/\bscience\b|\bai news\b|daily brief|the verge|technology review|hugging face|bbc news/]
+ ['AI and science',/\bscience\b|\bai news\b|ai and science|the verge|technology review|hugging face/],
+ ['World and crypto',/world and crypto|coindesk|crypto|bitcoin|ethereum|bbc news/],
+ ['Daily brief',/daily brief/]
 ];
 const RX={
  draftNoPropose:/(haven'?t|have not|hasn'?t|not yet)\s+(yet\s+)?(drafted|proposed|sent|called propose)/,
