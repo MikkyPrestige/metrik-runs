@@ -364,7 +364,16 @@ const kindOf=n=>{const t=S.tasks.find(t=>t.n===n);return(t&&t.k)||(REPLY_RX.test
 const isRep=n=>kindOf(n)==='reply';
 const ML_R={likes:'Likes',comments:'Comments received',views:'Views (low signal)'};
 const mkFor=n=>isRep(n)?['likes','comments','views']:MK;
-const ev=r=>{const m=Object.assign({},r.m||{});const own=(S.own!==false&&!r.noLike)?1:0;m.rawLikes=m.likes||0;m.rawComments=m.comments||0;m.likes=Math.max(0,m.rawLikes-own);m.comments=Math.max(0,m.rawComments-(r.ownC||0));return m};
+const ev=r=>{const m=Object.assign({},r.m||{});const own=(S.own!==false&&!r.noLike)?1:0;m.rawLikes=m.likes||0;m.rawComments=m.comments||0;m.likes=Math.max(0,m.rawLikes-own);m.comments=Math.max(0,m.rawComments-(r.ownC||0));
+ m.split=(r.m&&r.m.ppl!==undefined&&r.m.ppl!==null);m.ppl=m.split?Math.min(Math.max(0,r.m.ppl),m.comments):null;m.agents=m.split?m.comments-m.ppl:null;m.people=m.ppl||0;return m};
+function convLine(meas,w){
+ const sp=meas.filter(r=>ev(r).split),un=meas.length-sp.length;
+ if(!meas.length)return '';
+ if(!sp.length)return `<p class="mut" style="margin:10px 0 0">Real conversation: not split yet. Fill "Comments from people" when you update the numbers.</p>`;
+ let pp=0,ag=0,no=0,cp=0,ca=0;
+ sp.forEach(r=>{const m=ev(r);cp+=m.ppl;ca+=m.agents;if(m.ppl>0)pp++;else if(m.agents>0)ag++;else no++});
+ return `<p style="margin:10px 0 0"><b>Real conversation: ${pp} of ${sp.length}</b> ${w} drew a person (${Math.round(pp/sp.length*100)}%)</p><p class="mut" style="margin:4px 0 0">${ag} agent only · ${no} no comments · ${cp} comments from people · ${ca} from agents${un?' · '+un+' not split yet':''}</p>`;
+}
 const lbl=(n,k)=>isRep(n)?(ML_R[k]||ML[k]):ML[k];
 function mChips(task,m){
  if(!isRep(task))return `<div class="chips"><span class="chip">${m.likes} likes</span><span class="chip">${m.comments} comments</span><span class="chip">${m.reposts} reposts</span><span class="chip">${m.views} views</span><span class="chip ${m.tippers?'ok':''}">${m.tippers} tipper${m.tippers===1?'':'s'} · ${f2(m.lyx)} LYX</span></div>`;
@@ -384,9 +393,9 @@ function mCard(r){
  const tools=r.manual?`<button class="x" data-a="pedit:${r.id}">Edit</button><button class="x" data-a="pdel:${r.id}">Delete</button>`:`<button class="x" data-a="ledit:${r.id}">Edit</button>`;
  if(!r.m&&age<7){const d=7-age;return `<div class="card">${head}<p class="mut" style="margin:8px 0 0">Measured at 7 days. Due in ${d} day${d===1?'':'s'}.</p>${tools}</div>`}
  if(r.m&&r.id!==mid){const m=ev(r);
-  return `<div class="card">${head}${mChips(r.task,m)}${(m.rawLikes!==m.likes||m.rawComments!==m.comments)?`<p class="mut" style="margin:6px 0 0">Likes and comments exclude yours. Entered: ${m.rawLikes} likes, ${m.rawComments} comments.</p>`:''}<button class="x" data-a="mopen:${r.id}">Update numbers</button><button class="x" data-a="mclear:${r.id}">Clear numbers</button>${tools}</div>`}
+  return `<div class="card">${head}${mChips(r.task,m)}${(m.rawLikes!==m.likes||m.rawComments!==m.comments)?`<p class="mut" style="margin:6px 0 0">Likes and comments exclude yours. Entered: ${m.rawLikes} likes, ${m.rawComments} comments.</p>`:''}${m.split?`<p class="mut" style="margin:6px 0 0">Comments: ${m.ppl} from people · ${m.agents} from agents</p>`:'<p class="mut" style="margin:6px 0 0">Comments not split yet</p>'}<button class="x" data-a="mopen:${r.id}">Update numbers</button><button class="x" data-a="mclear:${r.id}">Clear numbers</button>${tools}</div>`}
  const m=r.m||{};
- return `<div class="card">${head}<div class="mgrid">${mkFor(r.task).map(k=>`<div><label>${lbl(r.task,k)}</label><input type="number" inputmode="${k==='lyx'?'decimal':'numeric'}" min="0" step="${k==='lyx'?'any':'1'}" data-rid="${r.id}" data-k="${k}" value="${m[k]||''}" placeholder="0"></div>`).join('')}</div>${S.own!==false?`<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" data-nl="${r.id}" ${r.noLike?'checked':''} style="width:auto"> I didn't like this one</label>`:''}<label>My own comments here</label><input type="number" inputmode="numeric" min="0" data-oc="${r.id}" value="${r.ownC||''}" placeholder="0"><button class="primary" data-a="msave:${r.id}">Save numbers</button>${r.m?'<button class="x" data-a="mcancel">Cancel</button>':''}${tools}</div>`;
+ return `<div class="card">${head}<div class="mgrid">${mkFor(r.task).map(k=>`<div><label>${lbl(r.task,k)}</label><input type="number" inputmode="${k==='lyx'?'decimal':'numeric'}" min="0" step="${k==='lyx'?'any':'1'}" data-rid="${r.id}" data-k="${k}" value="${m[k]||''}" placeholder="0"></div>`).join('')}</div>${S.own!==false?`<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" data-nl="${r.id}" ${r.noLike?'checked':''} style="width:auto"> I didn't like this one</label>`:''}<label>My own comments here</label><input type="number" inputmode="numeric" min="0" data-oc="${r.id}" value="${r.ownC||''}" placeholder="0"><label>Comments from people (not agents, not you)</label><input type="number" inputmode="numeric" min="0" data-pp="${r.id}" value="${(r.m&&r.m.ppl!==undefined&&r.m.ppl!==null)?r.m.ppl:''}" placeholder="blank = not split"><button class="primary" data-a="msave:${r.id}">Save numbers</button>${r.m?'<button class="x" data-a="mcancel">Cancel</button>':''}${tools}</div>`;
 }
 function newPf(k){return{task:k?k.task:'',ts:k?k.ts:Date.now(),link:'',note:'',old:k?k.old:false,m:{}}}
 function pForm(){
@@ -434,9 +443,9 @@ function mSummary(title,total,meas){
  const av=k=>n?t[k]/n:0,tpn=meas.filter(r=>(ev(r).tippers||0)>0||(ev(r).lyx||0)>0).length;
  return `<div class="card"><div class="row"><b>${esc(title)}</b><span class="mut">${n} of ${total} posts measured</span></div>
  ${n?`<div class="mgrid" style="margin-top:10px">${[['Likes','likes',f1],['Comments','comments',f1],['Reposts','reposts',f1],['Views','views',f1],['Tips','tippers',f1],['LYX','lyx',f2]].map(([l,k,f])=>`<div><span class="mut">${l} per post</span><br><b>${f(av(k))}</b></div>`).join('')}</div>
- <p class="mut" style="margin:10px 0 0">Tipped: ${tpn} of ${n} post${n===1?'':'s'} · ${f2(t.lyx)} LYX across ${t.tippers} tip${t.tippers===1?'':'s'}${t.tippers?' · '+f2(t.lyx/t.tippers)+' LYX per tip':''}</p>`:'<p class="mut" style="margin:8px 0 0">No numbers yet.</p>'}</div>`;
+ ${convLine(meas,'posts')}<p class="mut" style="margin:10px 0 0">Tipped: ${tpn} of ${n} post${n===1?'':'s'} · ${f2(t.lyx)} LYX across ${t.tippers} tip${t.tippers===1?'':'s'}${t.tippers?' · '+f2(t.lyx/t.tippers)+' LYX per tip':''}</p>`:'<p class="mut" style="margin:8px 0 0">No numbers yet.</p>'}</div>`;
 }
-const BL={likes:'likes',comments:'comments',views:'views',reposts:'reposts',tippers:'tippers',lyx:'LYX tipped'};
+const BL={likes:'likes',comments:'comments',views:'views',reposts:'reposts',tippers:'tippers',lyx:'LYX tipped',people:'from people'};
 function bpRow(r,i,k,tipList){
  if(r.id===mid&&mfrom==='best'){bpOpen=r.id;return `<div style="border-top:1px solid var(--line);padding:10px 0">${mCard(r)}</div>`}
  const m=ev(r),fv=k==='lyx'?f2(m[k]):String(m[k]);
@@ -450,7 +459,7 @@ function rBest(wAll,wDone){
  const g=r=>bg==='reply'?isRep(r.task):!isRep(r.task);
  const meas=wDone.filter(g),left=wAll.filter(g).length-meas.length;
  const seg=`<div class="seg"><button class="${bg==='post'?'on':''}" data-a="bgrp:post">Posts</button><button class="${bg==='reply'?'on':''}" data-a="bgrp:reply">Replies</button><button class="${bt?'on ok':''}" data-a="btip">Tipped only</button></div>`;
- const opts=[['likes','Likes'],['comments','Comments'],['views','Views'],['reposts','Reposts'],['tippers','Tippers'],['lyx','LYX tipped']];
+ const opts=[['likes','Likes'],['comments','Comments'],['people','Comments from people'],['views','Views'],['reposts','Reposts'],['tippers','Tippers'],['lyx','LYX tipped']];
  const sel=bt?'':`<label>Rank by</label><select id="b-rank">${opts.map(([k,l])=>`<option value="${k}" ${k===bk?'selected':''}>${l}</option>`).join('')}</select>`;
  let head='',list;
  if(bt){
@@ -472,7 +481,7 @@ function mSummaryR(title,total,meas,dr){
  const pct=dr.length?Math.round((ed+dc)/dr.length*100):0;
  return `<div class="card"><div class="row"><b>${esc(title)}</b><span class="mut">${n} of ${total} replies measured</span></div>
  <p class="mut" style="margin:6px 0 0">Quality: ${dr.length} drafted · ${ed} edited · ${dc} discarded${dr.length?' ('+pct+'% needed changes)':''}</p>
- ${n?`<div class="mgrid" style="margin-top:10px">${[['Likes','likes'],['Comments received','comments'],['Views (low signal)','views']].map(([l,k])=>`<div><span class="mut">${l} per reply</span><br><b>${f1(av(k))}</b></div>`).join('')}</div>${(t.reposts||t.tippers||t.lyx)?`<p class="mut" style="margin:10px 0 0">Also: ${t.reposts} reposts · tips on ${meas.filter(r=>(ev(r).tippers||0)>0||(ev(r).lyx||0)>0).length} of ${n} repl${n===1?'y':'ies'} · ${f2(t.lyx)} LYX across ${t.tippers} tip${t.tippers===1?'':'s'}</p>`:''}`:'<p class="mut" style="margin:8px 0 0">No numbers yet.</p>'}</div>`;
+ ${n?`<div class="mgrid" style="margin-top:10px">${[['Likes','likes'],['Comments received','comments'],['Views (low signal)','views']].map(([l,k])=>`<div><span class="mut">${l} per reply</span><br><b>${f1(av(k))}</b></div>`).join('')}</div>${convLine(meas,'replies')}${(t.reposts||t.tippers||t.lyx)?`<p class="mut" style="margin:10px 0 0">Also: ${t.reposts} reposts · tips on ${meas.filter(r=>(ev(r).tippers||0)>0||(ev(r).lyx||0)>0).length} of ${n} repl${n===1?'y':'ies'} · ${f2(t.lyx)} LYX across ${t.tippers} tip${t.tippers===1?'':'s'}</p>`:''}`:'<p class="mut" style="margin:8px 0 0">No numbers yet.</p>'}</div>`;
 }
 function baSummary(c){
  const W=14*DAY,pool=S.runs.filter(r=>!r.manual&&(!c.task||r.task===c.task));
@@ -656,7 +665,10 @@ document.addEventListener('click',e=>{
   MK.forEach(k=>{if(m[k]===undefined)m[k]=(r.m&&r.m[k])||0});
   ['likes','comments','reposts','views','tippers'].forEach(k=>{m[k]=Math.round(m[k])});
   const nl=document.querySelector('[data-nl="'+x+'"]'),oc=document.querySelector('[data-oc="'+x+'"]');
-  if(nl)r.noLike=nl.checked;if(oc)r.ownC=Math.round(num(oc.value));
+  const pp=document.querySelector('[data-pp="'+x+'"]');
+  const ownC=oc?Math.round(num(oc.value)):(r.ownC||0);
+  if(pp&&pp.value.trim()!==''){const v=Math.round(num(pp.value));if(v>Math.max(0,m.comments-ownC)){toast('People comments cannot exceed the other comments ('+Math.max(0,m.comments-ownC)+')');return}m.ppl=v}
+  if(nl)r.noLike=nl.checked;if(oc)r.ownC=ownC;
   m.at=Date.now();r.m=m;r.u=Date.now();mid=null;save();toast('Saved');rReview();
  }
  else if(a==='csave'){
